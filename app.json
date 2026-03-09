@@ -9,18 +9,16 @@
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
+      "package": "com.gabrar.iptvplayer",
+      "bundleIdentifier": "com.gabrar.iptvplayer",
       "supportsTablet": true
     },
     "android": {
-      "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
-      },
-      "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false,
-      "package": "gb.player"
+      "package": "com.gabrar.iptvplayer",
+      "versionCode": 1,
+      "usesCleartextTraffic": true,
+      "intentFilters": [],
+      "isTV": true
     },
     "web": {
       "output": "static",

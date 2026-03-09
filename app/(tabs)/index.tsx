@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   StyleSheet, View, Text, FlatList, Image, TextInput,
-  TouchableOpacity, ActivityIndicator, Dimensions, SafeAreaView
+  TouchableOpacity, ActivityIndicator, Dimensions, SafeAreaView,
+  Platform, BackHandler
 } from 'react-native';
-import { WebView } from 'react-native-webview'; // Importação do WebView
-import { Audio } from 'expo-av';
+import { Video, Audio, ResizeMode } from 'expo-av';
 
 const { width } = Dimensions.get('window');
 
@@ -18,6 +18,7 @@ interface MediaItem {
   logo: string;
   genre: string;
   uri: string;
+  referer: string;
   seasonName: string;
 }
 
@@ -32,8 +33,9 @@ export default function App() {
   const [currentMedia, setCurrentMedia] = useState<string | null>(null);
   const [currentSeason, setCurrentSeason] = useState<string | null>(null);
 
+  // CONFIGURAÇÃO DE SOM E CARGA DE DADOS
   useEffect(() => {
-    (async () => {
+    const setup = async () => {
       try {
         await Audio.setAudioModeAsync({
           allowsRecordingIOS: false,
@@ -42,10 +44,35 @@ export default function App() {
           playThroughEarpieceAndroid: false,
           staysActiveInBackground: false,
         });
-      } catch (e) { console.log(e); }
-    })();
+      } catch (e) { console.log("Erro áudio:", e); }
+    };
+    setup();
     carregarDados();
   }, [activeTab]);
+
+  // BOTÃO VOLTAR FÍSICO (EXCLUSIVO ANDROID)
+  useEffect(() => {
+    const backAction = () => {
+      if (selectedVideo) { setSelectedVideo(null); return true; }
+      if (currentSeason) { setCurrentSeason(null); return true; }
+      if (currentMedia) { setCurrentMedia(null); return true; }
+      if (currentGenre) { setCurrentGenre(null); return true; }
+      return false;
+    };
+    const backHandler = BackHandler.addEventListener("hardwareBackPress", backAction);
+    return () => backHandler.remove();
+  }, [selectedVideo, currentSeason, currentMedia, currentGenre]);
+
+  const switchTab = (tab: 'SERIES' | 'FILMES') => {
+    if (tab === activeTab) return;
+    setAllData([]);
+    setSelectedVideo(null);
+    setCurrentGenre(null);
+    setCurrentMedia(null);
+    setCurrentSeason(null);
+    setSearchText('');
+    setActiveTab(tab);
+  };
 
   async function carregarDados() {
     try {
@@ -68,7 +95,7 @@ export default function App() {
           if (m) tempLogo = m[1];
         }
         if (line.includes('group-title=')) {
-          const m = line.match(/group-title="(.*?)"/); 
+          const m = line.match(/group-title="(.*?)"/);
           if (m) {
             const rawGroup = m[1];
             if (rawGroup.includes('|')) {
@@ -85,6 +112,7 @@ export default function App() {
           if (tempTitle) {
             const seasonMatch = tempFullTitle.match(/(Temporada\s?\d+|S\d+)/i);
             const seasonName = seasonMatch ? seasonMatch[0].toUpperCase() : "1ª TEMPORADA";
+
             parsed.push({
               id: Math.random().toString(36).substr(2, 9),
               title: tempTitle,
@@ -92,6 +120,7 @@ export default function App() {
               logo: tempLogo || 'https://via.placeholder.com/150x225',
               genre: tempGenre,
               uri: line,
+              referer: 'https://fireforce.biz/',
               seasonName: seasonName
             });
           }
@@ -133,35 +162,26 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* NOVO PLAYER USANDO WEBVIEW PARA SUPORTE A LEGENDAS NO IPHONE */}
       <View style={styles.playerContainer}>
         {selectedVideo ? (
-          <WebView
+          <Video
             key={selectedVideo.uri}
-            originWhitelist={['*']}
-            allowsInlineMediaPlayback={true}
-            mediaPlaybackRequiresUserAction={false}
-            allowsFullscreenVideo={true}
-            style={styles.full}
-            source={{
-              html: `
-                <html>
-                <head>
-                  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-                  <style>
-                    body { margin: 0; padding: 0; background: black; display: flex; align-items: center; justify-content: center; height: 100vh; }
-                    video { width: 100%; height: auto; max-height: 100%; }
-                  </style>
-                </head>
-                <body>
-                  <video id="videoPlayer" controls autoplay playsinline>
-                    <source src="${selectedVideo.uri}" type="application/x-mpegURL">
-                    </video>
-                </body>
-                </html>
-              `,
-              baseUrl: 'https://fireforce.biz/' 
+            source={{ 
+              uri: selectedVideo.uri, 
+              headers: Platform.select({
+                ios: { "Referer": "https://fireforce.biz/" },
+                android: { 
+                    "Referer": "https://fireforce.biz/",
+                    "User-Agent": "Mozilla/5.0 (Linux; Android 10)" 
+                }
+              }) as any // Adicione esse "as any" para remover o erro do VS Code
             }}
+            style={styles.full}
+            useNativeControls
+            resizeMode={ResizeMode.CONTAIN}
+            shouldPlay={true}
+            volume={1.0}
+            onError={(e) => console.log("Video Error:", e)}
           />
         ) : (
           <View style={styles.centered}><Text style={{ color: '#444' }}>Selecione um título</Text></View>
@@ -232,10 +252,10 @@ export default function App() {
       </View>
 
       <View style={styles.tabBar}>
-        <TouchableOpacity style={[styles.tabItem, activeTab === 'SERIES' && styles.tabActive]} onPress={() => setActiveTab('SERIES')}>
+        <TouchableOpacity style={[styles.tabItem, activeTab === 'SERIES' && styles.tabActive]} onPress={() => switchTab('SERIES')}>
           <Text style={[styles.tabText, activeTab === 'SERIES' && styles.tabTextActive]}>Séries</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={[styles.tabItem, activeTab === 'FILMES' && styles.tabActive]} onPress={() => setActiveTab('FILMES')}>
+        <TouchableOpacity style={[styles.tabItem, activeTab === 'FILMES' && styles.tabActive]} onPress={() => switchTab('FILMES')}>
           <Text style={[styles.tabText, activeTab === 'FILMES' && styles.tabTextActive]}>Filmes</Text>
         </TouchableOpacity>
       </View>
@@ -246,8 +266,8 @@ export default function App() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000' },
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  playerContainer: { width: '100%', height: 230, backgroundColor: '#050505' },
-  full: { flex: 1 },
+  playerContainer: { width: '100%', height: 220, backgroundColor: '#050505' },
+  full: { width: '100%', height: '100%' },
   searchContainer: { padding: 10 },
   searchInput: { backgroundColor: '#111', color: '#fff', padding: 10, borderRadius: 5, borderWidth: 1, borderColor: '#333' },
   backButton: { backgroundColor: '#E50914', padding: 10, margin: 10, borderRadius: 5 },
